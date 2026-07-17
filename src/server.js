@@ -18,6 +18,13 @@ const APPLE_CLIENT_IDS = (process.env.APPLE_CLIENT_IDS || '')
 const DAILY_FREE_LIMIT = parseInt(process.env.DAILY_FREE_LIMIT || '20', 10);
 const SESSION_TTL_SECONDS = 60 * 60 * 24 * 30; // 30 days
 const IS_DEV = process.env.NODE_ENV !== 'production';
+// Dev Login is on by default locally (IS_DEV), and OFF by default in production. Setting
+// ALLOW_DEV_LOGIN=true in the host's environment variables re-enables it on a deployed/production
+// server too — a deliberate, explicit opt-in for solo testing (e.g. signing in from a phone against
+// an always-on backend without real Sign in with Apple set up yet). Anyone who has the backend URL
+// can get a session token this way with no real Apple account, so this MUST be removed (delete the
+// env var and redeploy) before any public release.
+const ALLOW_DEV_LOGIN = IS_DEV || process.env.ALLOW_DEV_LOGIN === 'true';
 
 if (!JWT_SECRET) {
   console.error('FATAL: JWT_SECRET environment variable is not set. Refusing to start.');
@@ -25,6 +32,13 @@ if (!JWT_SECRET) {
 }
 if (!process.env.ANTHROPIC_API_KEY) {
   console.warn('WARNING: ANTHROPIC_API_KEY is not set — AI endpoints will fail until it is.');
+}
+if (!IS_DEV && ALLOW_DEV_LOGIN) {
+  console.warn(
+    'WARNING: Dev Login is ENABLED on a production server via ALLOW_DEV_LOGIN=true. ' +
+    'Anyone who has this backend URL can get a signed-in session with no real Apple ID. ' +
+    'Remove the ALLOW_DEV_LOGIN environment variable and redeploy before any public release.'
+  );
 }
 
 // Roughly weight usage by how expensive each call is, so one full calendar
@@ -124,9 +138,10 @@ async function handleAppleAuth(req, res) {
   sendJSON(res, 200, { token, user: { id: user.id, plan: user.plan } });
 }
 
-/** Dev-only convenience: skip real Sign in with Apple while testing locally. Disabled in production. */
+/** Dev-only convenience: skip real Sign in with Apple while testing. Disabled in production
+ *  unless ALLOW_DEV_LOGIN=true is explicitly set — see the ALLOW_DEV_LOGIN comment above. */
 async function handleDevLogin(req, res) {
-  if (!IS_DEV) throw new HttpError(404, 'Not found');
+  if (!ALLOW_DEV_LOGIN) throw new HttpError(404, 'Not found');
   const body = await readJSONBody(req);
   const fakeSub = 'dev-' + (body.deviceId || 'default');
   const user = store.findOrCreateUser({ appleSub: fakeSub, email: 'dev@example.com' });

@@ -92,6 +92,11 @@ pushing that you never `git add`'d a `.env` file with real secrets in it.
 - `APPLE_CLIENT_IDS` — `com.reagan.brandcalendar.ios,com.reagan.brandcalendar.mac`
 - `NODE_ENV` — `production` (this disables the `/auth/dev-login` shortcut)
 - `DAILY_FREE_LIMIT` — optional, defaults to 20
+- `ALLOW_DEV_LOGIN` — optional, defaults unset (off). Set to `true` to re-enable the
+  `/auth/dev-login` testing shortcut even in production — useful for signing in from a phone
+  before real Sign in with Apple is set up. **Security tradeoff:** anyone with this backend's URL
+  can get a signed-in session with no real Apple account while this is on. Fine for solo testing;
+  delete this env var (and redeploy) before sharing the app with anyone else or releasing publicly.
 
 **4. Deploy.** Render gives you a URL like `https://brand-calendar-backend.onrender.com`.
 
@@ -136,6 +141,3 @@ have shifted before, so if you hit that wall, that's the next thing to check.
 | POST | `/api/regenerate-post` | yes | `{ profile, post, instruction }` |
 
 Authenticated routes expect `Authorization: Bearer <token>`.
-# brand-calendar-backend
-# brand-calendar-backend
-# brand-calendar-backend
