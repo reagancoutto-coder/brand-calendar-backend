@@ -1,0 +1,16 @@
+{
+  "name": "brand-calendar-backend",
+  "version": "1.0.0",
+  "description": "Backend for Brand Calendar: holds the Anthropic API key, verifies Sign in with Apple, enforces free-tier usage limits, and proxies AI calls.",
+  "main": "src/server.js",
+  "type": "commonjs",
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "NODE_ENV=development node src/server.js"
+  },
+  "dependencies": {},
+  "license": "UNLICENSED"
+}
