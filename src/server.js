@@ -6,7 +6,14 @@ const jwt = require('./jwt');
 const store = require('./store');
 const { verifyAppleIdentityToken } = require('./appleAuth');
 const { callClaudeJSON } = require('./anthropic');
-const { analyzeBrandPrompt, generateCalendarPrompt, regeneratePostPrompt } = require('./prompts');
+const { generateImage } = require('./gemini');
+const {
+  analyzeBrandPrompt,
+  generateCalendarPrompt,
+  regeneratePostPrompt,
+  imageCreativePrompt,
+  chatRefinePostPrompt
+} = require('./prompts');
 
 const PORT = process.env.PORT || 8787;
 const JWT_SECRET = process.env.JWT_SECRET;
@@ -33,6 +40,9 @@ if (!JWT_SECRET) {
 if (!process.env.ANTHROPIC_API_KEY) {
   console.warn('WARNING: ANTHROPIC_API_KEY is not set — AI endpoints will fail until it is.');
 }
+if (!process.env.GEMINI_API_KEY) {
+  console.warn('WARNING: GEMINI_API_KEY is not set — image generation will fail until it is.');
+}
 if (!IS_DEV && ALLOW_DEV_LOGIN) {
   console.warn(
     'WARNING: Dev Login is ENABLED on a production server via ALLOW_DEV_LOGIN=true. ' +
@@ -46,14 +56,19 @@ if (!IS_DEV && ALLOW_DEV_LOGIN) {
 const USAGE_COST = {
   'analyze-brand': 1,
   'generate-calendar': 3,
-  'regenerate-post': 1
+  'regenerate-post': 1,
+  'generate-image': 2,
+  'chat-refine-post': 1
 };
 
 function readJSONBody(req) {
   return new Promise((resolve, reject) => {
     let data = '';
     let size = 0;
-    const MAX_BYTES = 2 * 1024 * 1024; // 2MB — generous for a guidelines text blob
+    // 20MB — a guidelines text blob only needs a couple MB, but requests to /api/generate-image
+    // carry base64-encoded reference images (up to 4, ~1-4MB each once base64-inflated), so the
+    // limit has to cover those too.
+    const MAX_BYTES = 20 * 1024 * 1024;
     req.on('data', (chunk) => {
       size += chunk.length;
       if (size > MAX_BYTES) {
@@ -205,6 +220,39 @@ async function handleRegeneratePost(req, res) {
   sendJSON(res, 200, result);
 }
 
+async function handleGenerateImage(req, res) {
+  const user = requireAuth(req);
+  enforceUsageLimit(user, 'generate-image');
+  const body = await readJSONBody(req);
+  if (!body.profile || !body.post) throw new HttpError(400, 'Missing profile or post');
+
+  const referenceImages = Array.isArray(body.referenceImages) ? body.referenceImages : [];
+  const prompt = imageCreativePrompt({
+    profile: body.profile,
+    post: body.post,
+    hasReferenceImages: referenceImages.length > 0
+  });
+  const { mimeType, base64 } = await generateImage({ prompt, referenceImages });
+  recordUsage(user, 'generate-image');
+  sendJSON(res, 200, { mimeType, base64 });
+}
+
+async function handleChatRefinePost(req, res) {
+  const user = requireAuth(req);
+  enforceUsageLimit(user, 'chat-refine-post');
+  const body = await readJSONBody(req);
+  if (!body.profile || !body.post) throw new HttpError(400, 'Missing profile or post');
+
+  const { system, user: userPrompt, maxTokens } = chatRefinePostPrompt({
+    profile: body.profile,
+    post: body.post,
+    conversation: Array.isArray(body.conversation) ? body.conversation : []
+  });
+  const result = await callClaudeJSON({ system, user: userPrompt, maxTokens });
+  recordUsage(user, 'chat-refine-post');
+  sendJSON(res, 200, result);
+}
+
 // ---- Router ----
 
 const routes = [
@@ -214,7 +262,9 @@ const routes = [
   { method: 'GET', path: '/api/usage', handler: handleUsage },
   { method: 'POST', path: '/api/analyze-brand', handler: handleAnalyzeBrand },
   { method: 'POST', path: '/api/generate-calendar', handler: handleGenerateCalendar },
-  { method: 'POST', path: '/api/regenerate-post', handler: handleRegeneratePost }
+  { method: 'POST', path: '/api/regenerate-post', handler: handleRegeneratePost },
+  { method: 'POST', path: '/api/generate-image', handler: handleGenerateImage },
+  { method: 'POST', path: '/api/chat-refine-post', handler: handleChatRefinePost }
 ];
 
 const server = http.createServer(async (req, res) => {

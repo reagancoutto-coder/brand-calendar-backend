@@ -88,6 +88,9 @@ pushing that you never `git add`'d a `.env` file with real secrets in it.
 
 **3. Set environment variables** in Render's dashboard (Environment tab):
 - `ANTHROPIC_API_KEY` — your real key
+- `GEMINI_API_KEY` — your Google Gemini API key, from aistudio.google.com. Used only for
+  `/api/generate-image` (the AI-generated post graphics) — every other endpoint works fine without
+  it, they'll just fail with a clear error if you try to generate an image before this is set.
 - `JWT_SECRET` — a long random string (`openssl rand -hex 32`)
 - `APPLE_CLIENT_IDS` — `com.reagan.brandcalendar.ios,com.reagan.brandcalendar.mac`
 - `NODE_ENV` — `production` (this disables the `/auth/dev-login` shortcut)
